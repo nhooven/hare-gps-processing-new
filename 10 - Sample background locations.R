@@ -4,7 +4,7 @@
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 20 Apr 2026
 # COMPLETED: 20 Apr 2026
-# MODIFIED: 20 Apr 2026
+# MODIFIED: 28 May 2026
 # R VERSION: 4.4.3
 
 #_______________________________________________________________________________
@@ -135,11 +135,11 @@ sample_akde <- function (x, y) {
     # convert to UTM
     st_transform(crs = "epsg:32611")
   
-  # sample 100 background per 1 used
+  # sample 20 background per 1 used
   background <- st_sample(
     
     contour,
-    size = nrow(x.1) * 100,
+    size = nrow(x.1) * 20,
     type = "regular",
     exact = T
     
@@ -172,9 +172,6 @@ sample_akde <- function (x, y) {
   
   # extract G(s) values
   x.2$akde <- extract(y.rast, x.2)$layer
-  
-  # change background G(s) to 0
-  x.2$akde <- ifelse(x.2$case == 1, x.2$akde, 0)
   
   # return
   return(x.2)
@@ -228,3 +225,52 @@ all.samples.1 <- as.data.frame(all.samples) %>%
 saveRDS(all.samples.1, "data_cleaned/use_background.rds")
 
 # in the future, I'll add to the SQL db
+
+# ______________________________________________________________________________
+# 6. Save 99% contours to file ----
+# ______________________________________________________________________________
+
+return_99 <- function (y) {
+  
+  # convert AKDE to raster
+  y.rast <- y |> 
+    
+    raster(DF = "PDF") |>
+    
+    rast() |>
+    
+    project("epsg:32611")
+  
+  # extract 99% contour
+  contour <- as.sf(y, level.UD = 0.99)[2, ] |>
+    
+    # convert to UTM
+    st_transform(crs = "epsg:32611")
+  
+  return(contour)
+  
+}
+
+# loop
+all.99.contours <- list()
+
+for (i in unique(model.select.1$i)) {
+  
+  # subset correct track
+  focal.track <- model.select.1$track_season_post[model.select.1$i == i]
+  
+  focal.relocs <- tbl.gps.3 %>%
+    
+    filter(track_season_post == focal.track)
+  
+  focal.akde <- all.akde[[i]]
+  
+  # use function
+  all.99.contours[[i]] <- return_99(focal.akde)
+  
+}
+
+# save as shapefile
+all.99.contours.sf <- do.call(rbind, all.99.contours)
+
+st_write(all.99.contours.sf, "data_cleaned/spatial/all_contours_99.shp", append = F)

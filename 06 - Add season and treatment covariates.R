@@ -4,7 +4,7 @@
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 27 Mar 2026
 # COMPLETED: 31 Mar 2026
-# MODIFIED: 31 Mar 2026
+# MODIFIED: 04 Aug 2026
 # R VERSION: 4.4.3
 
 #_______________________________________________________________________________________________
@@ -31,44 +31,9 @@ tbl.deploy <- dbReadTable(db.gps, "deploy")  # deployment
 tbl.gps.clean1 <- dbReadTable(db.gps, "gps_clean1")  # read data
 
 # ______________________________________________________________________________
-# 3. Days since capture ----
+# 3. Years, seasons, and treatments ----
 # ______________________________________________________________________________
-
-# split
-tbl.gps.clean1.split <- split(tbl.gps.clean1, tbl.gps.clean1$trackID)
-
-# function
-add_days_cap <- function (x) {
-  
-  # focal deploy
-  focal.deploy <- tbl.deploy %>% 
-    
-    filter(trackID == x$trackID[1]) %>%
-    
-    mutate(collar_date = ymd(collar_date, tz = "America/Los_Angeles"))
-  
-  # add column
-  x.1 <- x %>% 
-    
-    # convert to posix
-    mutate(timestamp = ymd_hms(timestamp, tz = "America/Los_Angeles")) %>%
-    
-    mutate(days_cap = as.numeric(timestamp - focal.deploy$collar_date))
-  
-  return(x.1)
-  
-}
-
-# use function
-tbl.gps.clean2 <- lapply(tbl.gps.clean1.split, add_days_cap)
-
-# bind together
-tbl.gps.clean2.df <- do.call(rbind, tbl.gps.clean2)
-
-# ______________________________________________________________________________
-# 4. Years, seasons, and treatments ----
-# ______________________________________________________________________________
-# 4a. Define ----
+# 3a. Define ----
 
 # YEAR: PRE, POST1, POST2
 # SEASON: snow-off, snow-on
@@ -192,7 +157,7 @@ lookup.season <- data.frame(
 # 4b. Add in ----
 # ______________________________________________________________________________
 
-tbl.gps.clean3 <- tbl.gps.clean2.df %>%
+tbl.gps.clean2 <- tbl.gps.clean1 %>%
   
   # year
   # join
@@ -259,7 +224,7 @@ tbl.gps.clean3 <- tbl.gps.clean2.df %>%
 # drop table if needed
 dbExecute(db.gps, "DROP TABLE gps_clean3;")
 
-str(tbl.gps.clean3)
+str(tbl.gps.clean2)
 
 # create table
 dbExecute(
@@ -278,7 +243,6 @@ dbExecute(
   sex char(1),
   MRID varchar(11),
   trackID varchar(6),
-  days_cap float,
   year varchar(5),
   season varchar(3),
   trt varchar(4),
@@ -288,7 +252,7 @@ dbExecute(
 )
 
 # write
-dbWriteTable(db.gps, "gps_clean3", tbl.gps.clean3, append = T)
+dbWriteTable(db.gps, "gps_clean3", tbl.gps.clean2, append = T)
 
 # test to make sure it works
 dbGetQuery(db.gps, "SELECT * FROM gps_clean3 LIMIT 10;")

@@ -4,7 +4,7 @@
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 31 Mar 2026
 # COMPLETED: 31 Mar 2026
-# MODIFIED: 31 Mar 2026
+# MODIFIED: 04 Aug 2026
 # R VERSION: 4.4.3
 
 #_______________________________________________________________________________
@@ -52,10 +52,24 @@ tbl.gps.clean4 <- tbl.gps.clean3 %>%
   )
 
 # tabulate
-length(unique(tbl.gps.clean4$trackID))             # 127 tracks
-length(unique(tbl.gps.clean4$track_season))        # 186
-length(unique(tbl.gps.clean4$track_season_year))   # 221
-length(unique(tbl.gps.clean4$track_season_post))   # 210
+length(unique(tbl.gps.clean4$trackID))             # 124 tracks
+length(unique(tbl.gps.clean4$track_season))        # 179
+length(unique(tbl.gps.clean4$track_season_year))   # 211
+length(unique(tbl.gps.clean4$track_season_post))   # 200
+
+# summarize number of relocations
+# by TSP, since this is relevant for the HSF chapter
+tsp.summary <- tbl.gps.clean4 |>
+  
+  group_by(season, track_season_post) |>
+  
+  summarize(n = n()) |>
+  
+  ungroup()
+
+tsp.summary
+
+hist(tsp.summary$n)
 
 # ______________________________________________________________________________
 # 4. Add to database ----

@@ -4,7 +4,7 @@
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 31 Mar 2026
 # COMPLETED: 31 Mar 2026
-# MODIFIED: 20 Apr 2026
+# MODIFIED: 04 Aug 2026
 # R VERSION: 4.4.3
 
 #_______________________________________________________________________________
@@ -35,9 +35,6 @@ load("data_cleaned/error_model.RData")
 # 3. Select CTMMs ----
 
 # to begin with, we'll consider each track_season_post for modeling
-
-# days < to censor
-censor.day = 5
 
 # sampling schedule
 samp.sched <- c(2, 12) %#% "hour"
@@ -99,10 +96,7 @@ start.time <- Sys.time()
 for (i in 1:length(unique(tbl.gps$track_season_post))) {
   
   # subset data
-  focal.data <- tbl.gps %>% filter(track_season_post == unique(tbl.gps$track_season_post)[i]) %>%
-    
-    # drop days post collaring
-    filter(days_cap > censor.day)
+  focal.data <- tbl.gps %>% filter(track_season_post == unique(tbl.gps$track_season_post)[i])
   
   # as.telemetry requires > 3 relocations
   if (nrow(focal.data) > 3) {
@@ -175,6 +169,9 @@ for (i in 1:length(all.model.select)) {
   }
   
 }
+
+# row names to mod.name
+all.model.select.df$mod.name <- rownames(all.model.select.df)
 
 saveRDS(all.model.select.df, "data_cleaned/all_model_select.rds")
 
@@ -314,10 +311,7 @@ all.contours <- data.frame()
 for (i in 1:length(unique(tbl.gps$track_season_post))) {
   
   # subset data
-  focal.data <- tbl.gps %>% filter(track_season_post == unique(tbl.gps$track_season_post)[i]) %>%
-    
-    # drop days post collaring
-    filter(days_cap > censor.day)
+  focal.data <- tbl.gps %>% filter(track_season_post == unique(tbl.gps$track_season_post)[i])
   
   # as.telemetry requires > 3 relocations
   if (nrow(focal.data) > 3) {

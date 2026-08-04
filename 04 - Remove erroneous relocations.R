@@ -4,7 +4,7 @@
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 26 Mar 2026
 # COMPLETED: 26 Mar 2026
-# MODIFIED: 27 Mar 2026
+# MODIFIED: 04 Aug 2026
 # R VERSION: 4.4.3
 
 # ______________________________________________________________________________
@@ -13,6 +13,7 @@
 
 # before applying the error model, we'll use more traditional screening:
   # anything on or before collar day, on or after and retrieve/mort day
+  # <= 5 days after capture
   # impossible elevations
   # high (> 10) HDOP
 
@@ -26,6 +27,7 @@ library(tidyverse)
 library(DBI)
 library(RSQLite)
 library(ctmm)                 # CTSP movement modeling
+library(amt)
 
 # ______________________________________________________________________________
 # 2. Data locations ----
@@ -49,6 +51,98 @@ tbl.deploy.split <- split(tbl.deploy, tbl.deploy$trackID)
 load("data_cleaned/error_model.RData")
 
 # ______________________________________________________________________________
+# 3. Post-deployment censoring ----
+# ______________________________________________________________________________
+
+all.speeds <- data.frame()
+
+# calculate speeds by day
+for (i in 1:length(unique(tbl.gps.read$trackID))) {
+  
+  # first date for days_cap
+  first.date <- ymd(tbl.deploy$collar_date[tbl.deploy$trackID == unique(tbl.gps.read$trackID)[i]], 
+                    tz = "America/Los_Angeles")
+  
+  focal.track <- tbl.gps.read |>
+    
+    filter(trackID == unique(tbl.gps.read$trackID)[i]) |>
+    
+    # correct timestamp
+    mutate(timestamp = ymd_hms(timestamp, tz = "America/Los_Angeles")) |>
+    
+    # drop NAs in the timestamp
+    drop_na(timestamp) |>
+    
+    make_track(
+      
+      .x = lon,
+      .y = lat,
+      .t = timestamp,
+      crs = "epsg:4326",
+      all_cols = T
+      
+    ) |>
+    
+    # convert to UTM
+    transform_coords(crs_to = "epsg:32611")
+
+  
+  # calculate speeds
+  focal.track$speed <- speed(focal.track)
+  
+  # summarize
+  focal.speed <- focal.track |>
+    
+    # add days_cap (will be in h)
+    mutate(days_cap = as.numeric((t_ - first.date) / 24)) |>
+    
+    dplyr::select(sex,
+                  trackID,
+                  days_cap,
+                  speed) |>
+    
+    # truncate days_cap
+    mutate(days_cap = trunc(days_cap)) |>
+    
+    group_by(days_cap) |>
+    
+    summarize(speed.mean = mean(speed)) |>
+    
+    ungroup() |>
+    
+    # add identifiers
+    mutate(sex = focal.track$sex[1],
+           trackID = focal.track$trackID[1])
+  
+  # bind in
+  all.speeds <- rbind(all.speeds, focal.speed)
+  
+}
+
+# plot
+ggplot(data = all.speeds) +
+  
+  theme_classic() +
+  
+  facet_wrap(~ sex) +
+  
+  geom_point(aes(x = days_cap,
+                 y = speed.mean),
+             alpha = 0.05) +
+  
+  geom_boxplot(aes(x = as.factor(days_cap),
+                   y = speed.mean),
+               outliers = F,
+               fill = NA) +
+  
+  scale_x_discrete(breaks = seq(1, 30, 2)) +
+  
+  coord_cartesian(xlim = c(0, 30),
+                  ylim = c(0, 0.04))
+
+# let's drop anything < 5 days
+
+# ______________________________________________________________________________
 # 3. "Traditional" screening ----
 # ______________________________________________________________________________
 
@@ -65,12 +159,13 @@ error_screen_1 <- function (x) {
   last.date <- last.dates[which.min(last.dates)]  # check which one comes first
   
   # subset data
-  focal.data <- tbl.gps.read %>% 
+  focal.data <- tbl.gps.read |> 
     
-    filter(trackID == x$trackID) %>%
+    filter(trackID == x$trackID) |>
     
-    # correct timestamp
-    mutate(timestamp = ymd_hms(timestamp, tz = "America/Los_Angeles")) %>%
+    # correct timestamp and days_cap (should be in h)
+    mutate(timestamp = ymd_hms(timestamp, tz = "America/Los_Angeles"),
+           days_cap = as.numeric((timestamp - first.date) / 24)) |>
     
     # SCREEN 1 - drop anything before/on collar date, on/after retrieve date
     # importantly, when doing POSIX math, treat the dates as 00:00,
@@ -80,13 +175,16 @@ error_screen_1 <- function (x) {
       timestamp > first.date + 60*60*24 &
       timestamp < last.date
       
-    ) %>%
+    ) |>
     
-    # SCREEN 2 - impossible elevations
+    # SCREEN 2 - drop anything within 5 days of capture
+    filter(days_cap > 5) |>
+    
+    # SCREEN 3 - impossible elevations
     # drop anything < 1000 and > 2000
-    filter(elev > 1000 & elev < 2000) %>%
+    filter(elev > 1000 & elev < 2000) |>
     
-    # SCREEN 3 - HDOP > 10
+    # SCREEN 4 - HDOP > 10
     filter(hdop < 10)
   
   # return
@@ -112,7 +210,7 @@ plot(gps.screen.1.df$lon, gps.screen.1.df$lat)  # still a few obvious outliers
 speed_threshold <- function (x) {
   
   # subset
-  focal.data <- gps.screen.1.df %>% filter(trackID == x$trackID)
+  focal.data <- gps.screen.1.df |> filter(trackID == x$trackID)
   
   # only proceed if > relocation
   if (nrow(focal.data) > 1) {
@@ -182,7 +280,7 @@ ggplot(data = speed.threshold.df,
 error_screen_2 <- function (x, threshold = 0.1) {
   
   # subset
-  focal.data <- gps.screen.1.df %>% filter(trackID == x$trackID)
+  focal.data <- gps.screen.1.df |> filter(trackID == x$trackID)
   
   # only proceed if > relocation
   if (nrow(focal.data) > 1) {
@@ -244,12 +342,18 @@ plot(gps.screen.2.df$lon, gps.screen.2.df$lat)  # okay, looking good!
 # 5. Final cleaning and add to database ----
 # ______________________________________________________________________________
 
-gps.screen.3.df <- gps.screen.2.df %>%
+gps.screen.3.df <- gps.screen.2.df |>
   
   # timestamp as character
-  mutate(timestamp = as.character(timestamp))
+  mutate(timestamp = as.character(timestamp)) |>
+  
+  # drop days_cap
+  dplyr::select(-days_cap)
 
 str(gps.screen.3.df)
+
+# drop table if needed
+dbExecute(db.gps, "DROP TABLE gps_clean1;")
 
 # create table
 dbExecute(

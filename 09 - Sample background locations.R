@@ -4,7 +4,7 @@
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 20 Apr 2026
 # COMPLETED: 20 Apr 2026
-# MODIFIED: 28 May 2026
+# MODIFIED: 05 Aug 2026
 # R VERSION: 4.4.3
 
 #_______________________________________________________________________________
@@ -42,16 +42,11 @@ model.select <- readRDS("data_cleaned/all_model_select.rds")
 
 # ______________________________________________________________________________
 
-# days < to censor
-censor.day = 5
-
 # split by track_season_post
 tbl.gps.1 <- split(tbl.gps, tbl.gps$track_season_post)
 
 # ensure that the sequence of tracks is the same
-model.select.1 <- model.select %>%
-  
-  filter(mod == 1)
+model.select.1 <- model.select %>% filter(mod == 1)
 
 # ______________________________________________________________________________
 
@@ -59,9 +54,6 @@ model.select.1 <- model.select %>%
 gps_clean <- function (x) {
   
   x.1 <- x %>% 
-    
-    # keep anything above the censor day
-    filter(days_cap > censor.day) %>%
     
     # keep relevant columns for sampling
     dplyr::select(

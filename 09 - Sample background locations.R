@@ -1,5 +1,5 @@
 # PROJECT: GPS data processing
-# SCRIPT: 10 - Sample background locations
+# SCRIPT: 09 - Sample background locations
 # AUTHOR: Nate Hooven
 # EMAIL: nathan.d.hooven@gmail.com
 # BEGAN: 20 Apr 2026
